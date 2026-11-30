@@ -162,7 +162,17 @@ await scenario('commenter', '?permission=comment', async (page) => {
 });
 
 await scenario('suggester', '?permission=suggest', async (page) => {
-  await typeAtStart(page, 'SUGGESTED ');
+  await page.evaluate(() => {
+    window.wordcraft.canvas.focus();
+    window.wordcraft.execute('caret.docStart');
+  });
+  for (const ch of 'SUGGESTED ') {
+    await page.keyboard.type(ch);
+    await page.waitForTimeout(150);
+    const t = await text(page);
+    console.log(`  typed ${JSON.stringify(ch)}: ${JSON.stringify(t.slice(0, 14))} focus=${await page.evaluate(() => document.activeElement?.tagName + '.' + document.activeElement?.className)}`);
+  }
+  await page.waitForTimeout(500);
   assert.ok((await text(page)).includes('SUGGESTED'), 'a suggester can type');
   const bytes = await page.evaluate(() => Array.from(window.wordcraft.export('docx')));
   const dir = mkdtempSync(join(tmpdir(), 'wc-docx-'));
