@@ -57,3 +57,11 @@ runs:
           examples/nextjs/smoke-host-*.png
           examples/nextjs/snapshots/*.png
         if-no-files-found: ignore
+    - name: Keep the built wasm module (for running the browser tests elsewhere)
+      if: always()
+      uses: actions/upload-artifact@v5
+      with:
+        name: wasm-${{ github.run_id }}-${{ github.run_attempt }}
+        path: packages/wordcraft-react/wasm/
+        retention-days: 5
+        if-no-files-found: ignore
