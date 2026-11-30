@@ -138,8 +138,7 @@ await phone('pixel', { ...devices['Pixel 7'], deviceScaleFactor: 1 }, async (pag
   await page.waitForTimeout(400);
   const scrolled = await settled(page);
   await page.screenshot({ path: 'smoke-mobile-2-scrolled.png' });
-  const viewAfter = await page.evaluate(() => window.wordcraft.execute('view.state'));
-  console.log('  drag', JSON.stringify({ tapped: tapped.rect, rect: scrolled.rect, page: scrolled.page, screen: scrolled.screen, scrolled: scrolled.scrolled, before: view, after: viewAfter }));
+  console.log('  drag', JSON.stringify({ tapped: tapped.rect.y, now: scrolled.rect?.y, scrolled: scrolled.scrolled }));
   assert.equal(scrolled.collapsed, true, 'a drag does not select');
   // The title bar slides away during the drag and the page grows into its 48px, so the page
   // itself scrolls 48px less while the text stays under the finger.
@@ -148,7 +147,9 @@ await phone('pixel', { ...devices['Pixel 7'], deviceScaleFactor: 1 }, async (pag
   // Shy chrome: scrolling down hid the title bar.
   assert.equal(await page.locator('.wcm-top[data-hidden]').count(), 1, 'title bar slid away');
   await touch.drag(box.x + 200, box.y + 300, 0, 120, { steps: 8 });
-  assert.equal(await page.locator('.wcm-top[data-hidden]').count(), 0, 'title bar came back');
+  // The bars follow React state, a frame or two after the scroll that moves them.
+  const back = await page.waitForSelector('.wcm-top:not([data-hidden])', { timeout: 1500 }).then(() => true, () => false);
+  assert.ok(back, 'title bar came back');
   await touch.drag(box.x + 200, box.y + 300, 0, 260, { steps: 10 });
   await page.waitForTimeout(800);
 
