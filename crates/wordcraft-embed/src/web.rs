@@ -529,11 +529,12 @@ fn paint_marks(app: &mut WordApp, ctx: &egui::Context, marks: &[Mark]) {
     }
 }
 
-/// Web Layout (and Draft and Outline) as wide as the window, as in Word: on a phone that is Mobile
-/// View, the text reflowed to the screen. Upstream lays them out 800pt wide whatever the window.
+/// Draft and Outline as wide as the window, as in Word. Upstream fits Web Layout itself (and keeps the
+/// caret in view when it does), so Web Layout, Print Layout and Read Mode are left to it: two fits with
+/// different gutters would disagree after every resize, and each upstream fit scrolls back to the caret.
 fn fit_web_layout(app: &mut WordApp) {
     use wordcraft_layout::ViewMode;
-    if app.session.view.mode == ViewMode::Print {
+    if matches!(app.session.view.mode, ViewMode::Print | ViewMode::Web | ViewMode::Read) || app.session.view.read_mode {
         return;
     }
     let Some(area) = app.canvas.canvas_rect() else { return };

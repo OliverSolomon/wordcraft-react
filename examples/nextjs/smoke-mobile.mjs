@@ -125,17 +125,6 @@ await phone('pixel', { ...devices['Pixel 7'], deviceScaleFactor: 1 }, async (pag
   });
   await settled(page);
 
-  // Diagnostic: how far a plain 200px wheel moves the text, for comparison with the drag below.
-  {
-    const a = await settled(page);
-    await page.mouse.move(box.x + 200, box.y + 400);
-    await page.mouse.wheel(0, 200);
-    const b = await settled(page);
-    await page.mouse.wheel(0, -200);
-    const c = await settled(page);
-    console.log('  wheel 200 moved the caret', a.rect?.y, '->', b.rect?.y, '->', c.rect?.y);
-  }
-
   // Tap: the caret moves to the tapped spot.
   const before = await info(page);
   await touch.tap(box.x + 120, box.y + 260);
