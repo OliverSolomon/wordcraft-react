@@ -14,10 +14,10 @@ Subject: [PATCH 2/6] Co-editing hooks: host-kept undo history and
  6 files changed, 40 insertions(+)
 
 diff --git a/crates/engine/src/session.rs b/crates/engine/src/session.rs
-index e448d962..6345a442 100644
+index e23e7921..f30ae64e 100644
 --- a/crates/engine/src/session.rs
 +++ b/crates/engine/src/session.rs
-@@ -226,6 +226,13 @@ pub struct Session {
+@@ -265,6 +265,13 @@ pub struct Session {
      /// `None` is WordCraft's default, US English. The front end sets it from the interface
      /// language with [`Session::set_editing_language`] (a Polish interface writes Polish).
      pub editing_lang: Option<String>,
@@ -30,15 +30,15 @@ index e448d962..6345a442 100644
 +    pub external_can: (bool, bool),
      /// Editing inside an equation: which one and the caret in it.
      pub math: Option<MathEdit>,
-     /// Equations are typed in LaTeX rather than the linear format.
+     /// The running command left the equation being edited before it ran (see [`Session::run`]),
 diff --git a/crates/engine/src/session/documents.rs b/crates/engine/src/session/documents.rs
-index 40fdc8fd..6dae8161 100644
+index e2fdced9..76e1ed9a 100644
 --- a/crates/engine/src/session/documents.rs
 +++ b/crates/engine/src/session/documents.rs
-@@ -280,6 +280,9 @@ impl Session {
-             findings: _,
+@@ -297,6 +297,9 @@ impl Session {
              ribbon: _,
              editing_lang: _,
+             math_left: _,
 +            external_history: _,
 +            history_requests: _,
 +            external_can: _,
@@ -46,10 +46,10 @@ index 40fdc8fd..6dae8161 100644
              math_normal_text: _,
              last_highlight: _,
 diff --git a/crates/engine/src/session/history.rs b/crates/engine/src/session/history.rs
-index e625acfb..8392a979 100644
+index 321b2b63..aa9ba2cb 100644
 --- a/crates/engine/src/session/history.rs
 +++ b/crates/engine/src/session/history.rs
-@@ -133,10 +133,16 @@ impl Session {
+@@ -189,10 +189,16 @@ impl Session {
      }
  
      pub fn can_undo(&self) -> bool {
@@ -66,7 +66,7 @@ index e625acfb..8392a979 100644
          !self.redo.is_empty()
      }
  
-@@ -206,6 +212,10 @@ impl Session {
+@@ -286,6 +292,10 @@ impl Session {
      /// the redo snapshot, replaces the body identity, refreshes equation editing and touches layout.
      pub fn undo(&mut self) -> bool {
          self.typing_open = false;
@@ -77,7 +77,7 @@ index e625acfb..8392a979 100644
          // Undoing the automatic capitalisation's own step makes its word an exception; any
          // other Undo forgets the capital.
          let steps = self.history.len() as u64 + self.undo_evicted;
-@@ -239,6 +249,10 @@ impl Session {
+@@ -329,6 +339,10 @@ impl Session {
      /// refreshing equation editing and touching layout.
      pub fn redo(&mut self) -> bool {
          self.typing_open = false;
@@ -86,13 +86,13 @@ index e625acfb..8392a979 100644
 +            return self.external_can.1;
 +        }
          let Some(u) = self.redo.pop().map(Arc::unwrap_or_clone) else { return false };
+         let bounds = self.find.results_selection.clone();
          let cur = Undo {
-             label: u.label.clone(),
 diff --git a/crates/engine/src/session/lifecycle.rs b/crates/engine/src/session/lifecycle.rs
-index d7eefdbc..4b31d909 100644
+index 51121d7a..97919239 100644
 --- a/crates/engine/src/session/lifecycle.rs
 +++ b/crates/engine/src/session/lifecycle.rs
-@@ -166,6 +166,9 @@ impl Session {
+@@ -186,6 +186,9 @@ impl Session {
              findings: None,
              ribbon: crate::RibbonLayout::default(),
              editing_lang: None,
@@ -103,10 +103,10 @@ index d7eefdbc..4b31d909 100644
              windows: Default::default(),
              password,
 diff --git a/crates/engine/src/session/snapshot.rs b/crates/engine/src/session/snapshot.rs
-index fb584c13..ddd25b39 100644
+index 3a07ea84..ec6bbeed 100644
 --- a/crates/engine/src/session/snapshot.rs
 +++ b/crates/engine/src/session/snapshot.rs
-@@ -159,6 +159,10 @@ impl Session {
+@@ -189,6 +189,10 @@ impl Session {
              ribbon: _,
              // A preference for new documents, like `prefs`: not part of this document.
              editing_lang: _,
@@ -116,12 +116,12 @@ index fb584c13..ddd25b39 100644
 +            external_can: _,
              // Equation editing mode, like `view`: not part of the document or its history.
              math: _,
-             math_latex: _,
+             math_left: _,
 diff --git a/crates/ui-egui/src/chrome/title_bar.rs b/crates/ui-egui/src/chrome/title_bar.rs
-index 90cdfb33..63059da5 100644
+index 371a20a4..771f6fd7 100644
 --- a/crates/ui-egui/src/chrome/title_bar.rs
 +++ b/crates/ui-egui/src/chrome/title_bar.rs
-@@ -279,6 +279,15 @@ fn trailing(app: &mut WordApp, ui: &mut Ui, step: usize) -> Option<egui::Rect> {
+@@ -313,6 +313,15 @@ fn trailing(app: &mut WordApp, ui: &mut Ui, step: usize) -> Option<egui::Rect> {
              let _ = app.run("ui.discord", json!({}));
          }
      }

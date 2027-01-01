@@ -4,6 +4,13 @@ Every published version of `@gamine/wordcraft-react`, newest first. Versions fol
 
 Features marked ✦ are Extras: additions of this package that are not part of Microsoft Word or WordCraft. [docs/DIVERGENCES.md](docs/DIVERGENCES.md) lists every way the package differs from WordCraft.
 
+## 0.3.9 (2027-01-01)
+
+- **Upstream WordCraft** moved to `fe0abc2` (WordCraft 0.22), 4,682 commits after 0.3.8's `b322c3d` ([changes](https://github.com/storytold/wordcraft/compare/b322c3d816890559f2a7e1768f70029c27056d6a...fe0abc2444c1a852357e7601a5fd8035bdce8dd1)). Among them: many layout fixes (keep-with-next chains, tables kept with their paragraph, underlines over hanging spaces), Copy and Cut keep their formatting for other programs, Track Changes refuses untracked captions and contents, Drop Cap None turns off an inherited cap, comment balloons leave the scroll bars free, and more interface languages.
+- **Patches:** the six patches are rebased. Upstream now sends every command through one place and every File menu row through a command, so the host's turned-off commands, Viewing mode and its own File menu items were moved onto those (see [patches/README.md](patches/README.md)). Nothing changes for a host page.
+- **New documents:** a blank document (at start and from `newDocument()`) is made the way upstream's own web app makes it, on the region's paper with the Normal template's formatting.
+- **Sync:** the automatic sync couldn't get past upstream's restructuring, so it failed on every run; this release moves the patches on, so it can carry on by itself.
+
 ## 0.3.8 (2026-11-27)
 
 - **Upstream WordCraft** moved to `b322c3d` (WordCraft 0.18), 2,987 commits after 0.3.7's `f2e15cf` ([changes](https://github.com/storytold/wordcraft/compare/f2e15cf8f899a79899a2d9595ca4ce7df1e5ea22...b322c3d816890559f2a7e1768f70029c27056d6a)). Upstream rebuilt its window on the shared Craft shell, moved to egui 0.37, renamed its preferences and routed opening and saving through a host files layer. The automatic sync couldn't follow (issues #30 to #129), so this release ports the package onto it by hand.

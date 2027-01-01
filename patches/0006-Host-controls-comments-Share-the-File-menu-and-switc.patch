@@ -10,24 +10,24 @@ the File menu and each export format can be arranged item by item, and the
 host can hide the context menu, rulers, Navigation pane, zoom and the
 page-view buttons.
 ---
- crates/ui-egui/src/app.rs               |   7 ++
- crates/ui-egui/src/app/commands.rs      |  32 ++++++++
- crates/ui-egui/src/backstage.rs         | 100 ++++++++++++++++++++----
- crates/ui-egui/src/canvas.rs            |   6 +-
- crates/ui-egui/src/canvas/balloons.rs   |   7 +-
- crates/ui-egui/src/chrome/status_bar.rs |   9 ++-
- crates/ui-egui/src/embed.rs             |  42 ++++++++++
- crates/ui-egui/src/print_page.rs        |  19 ++++-
- 8 files changed, 201 insertions(+), 21 deletions(-)
+ crates/ui-egui/src/app.rs               |  7 ++
+ crates/ui-egui/src/app/commands.rs      | 32 ++++++++
+ crates/ui-egui/src/backstage.rs         | 99 +++++++++++++++++++++----
+ crates/ui-egui/src/canvas.rs            |  6 +-
+ crates/ui-egui/src/canvas/balloons.rs   |  7 +-
+ crates/ui-egui/src/chrome/status_bar.rs |  9 ++-
+ crates/ui-egui/src/embed.rs             | 42 +++++++++++
+ crates/ui-egui/src/print_page.rs        | 19 ++++-
+ 8 files changed, 203 insertions(+), 18 deletions(-)
 
 diff --git a/crates/ui-egui/src/app.rs b/crates/ui-egui/src/app.rs
-index f9ff46d8..7fe956f5 100644
+index e5c34302..82028202 100644
 --- a/crates/ui-egui/src/app.rs
 +++ b/crates/ui-egui/src/app.rs
-@@ -318,6 +318,13 @@ impl WordApp {
+@@ -364,6 +364,13 @@ impl WordApp {
  
-     /// Per-frame logic before layout: background work, the control channel, file results.
-     pub fn logic(&mut self, ctx: &egui::Context) {
+     /// [`WordApp::logic`] inside the frame's roots, if any.
+     fn frame_logic(&mut self, ctx: &egui::Context) {
 +        // Surfaces a host page turned off stay off, whatever turned them on (a command, a search hit).
 +        if self.embed.host_comments {
 +            self.session.view.comments_pane = false;
@@ -37,13 +37,13 @@ index f9ff46d8..7fe956f5 100644
 +        }
          let lang = i18n::Lang::from_pref(&self.ui.language);
          if self.ctx.is_none() {
-             self.ctx = Some(ctx.clone());
+             theme::set_dark_text_curve(ctx);
 diff --git a/crates/ui-egui/src/app/commands.rs b/crates/ui-egui/src/app/commands.rs
-index fed1bc54..d7c291b2 100644
+index 5b04b558..7447782f 100644
 --- a/crates/ui-egui/src/app/commands.rs
 +++ b/crates/ui-egui/src/app/commands.rs
-@@ -30,10 +30,39 @@ impl WordApp {
-         result
+@@ -40,10 +40,39 @@ impl WordApp {
+         command_enabled(self, id)
      }
  
 +    /// What a host page owns instead of WordCraft ([`crate::embed::Embed`]): with comments its
@@ -79,35 +79,33 @@ index fed1bc54..d7c291b2 100644
 +        if let Some(r) = self.host_takes(id, &params) {
 +            return r;
 +        }
-         // Undo and Redo act on whole steps: a SmartArt typing run still open is folded into its one step first,
-         // or Undo would take back only the last keystroke of it.
-         if matches!(id, "edit.undo" | "edit.undoTo" | "edit.redo") {
-@@ -112,6 +141,9 @@ impl WordApp {
+         if id == "file.close"
+             && let Some(result) = self.raise_closing()
+         {
+@@ -229,6 +258,9 @@ impl WordApp {
      /// Run a command for a script or an agent (control channel, MCP bridge): never asks first.
      /// UI-level commands (`ui.*`) are handled here, the rest by the engine.
      pub fn execute(&mut self, id: &str, params: Value) -> Result<Value, String> {
 +        if let Some(r) = self.host_takes(id, &params) {
 +            return r;
 +        }
-         self.clear_command_targets(id);
-         if let Some(error) = self.document_required_error(id) {
-             return Err(error);
+         self.execute_command(id, params, false)
+     }
+ 
 diff --git a/crates/ui-egui/src/backstage.rs b/crates/ui-egui/src/backstage.rs
-index 4df78678..65a95e6c 100644
+index 7021d31e..fd7934d1 100644
 --- a/crates/ui-egui/src/backstage.rs
 +++ b/crates/ui-egui/src/backstage.rs
-@@ -158,7 +158,9 @@ fn activated<K, E>(events: Vec<CollectionEvent<K, E>>) -> Vec<K> {
- /// the menu holds the app.
- #[derive(Default)]
+@@ -168,6 +168,8 @@ fn activated<K, E>(events: Vec<CollectionEvent<K, E>>) -> Vec<K> {
  struct MenuChoice {
--    page: RefCell<Option<&'static str>>,
-+    page: RefCell<Option<String>>,
-+    /// A host page's own item (or one it takes over) was clicked.
-+    host: RefCell<Option<String>>,
      about: Cell<bool>,
      discord: Cell<bool>,
++    /// A host page's own item (or one it takes over) was clicked.
++    host: std::cell::RefCell<Option<String>>,
  }
-@@ -191,9 +193,10 @@ pub(crate) fn show(ui: &mut Ui, cx: &mut BodyCx<'_>, app: &mut WordApp) {
+ 
+ /// The File page, shown in the shell's page slot: the side menu and the active page. Without a
+@@ -198,9 +200,10 @@ pub(crate) fn show(ui: &mut Ui, cx: &mut BodyCx<'_>, app: &mut WordApp) {
      let choice = MenuChoice::default();
      let current = app.ui.backstage_page.clone();
      let show_discord = app.ui.show_discord;
@@ -119,19 +117,17 @@ index 4df78678..65a95e6c 100644
          let print = current == "print";
          // Stacked rows' spacing between a page's controls, as production's (Browse… over Browse in WordCraft…).
          // The page stands on the window's background (production's `t.ribbon`, #f9f9f9 light), not the white panel,
-@@ -209,7 +212,10 @@ pub(crate) fn show(ui: &mut Ui, cx: &mut BodyCx<'_>, app: &mut WordApp) {
-         });
-     });
-     if let Some(id) = choice.page.take() {
--        go_to_page(app, id);
-+        go_to_page(app, &id);
-+    }
+@@ -225,6 +228,9 @@ pub(crate) fn show(ui: &mut Ui, cx: &mut BodyCx<'_>, app: &mut WordApp) {
+     if choice.discord.get() {
+         let _ = app.run("ui.discord", json!({}));
+     }
 +    if let Some(id) = choice.host.take() {
 +        app.embed.event(format!("file:{id}"));
-     }
-     if choice.about.get() {
-         let _ = crate::dialogs::open(app, "about", &json!({}));
-@@ -242,7 +248,7 @@ fn page_body(ui: &mut Ui, app: &mut WordApp, page: &str) {
++    }
+ }
+ 
+ /// The active page's body.
+@@ -295,7 +301,7 @@ fn back_button(ui: &mut Ui) {
  /// The side menu: Back, one button per page (the page buttons are one inspected region, from which
  /// the keytips take their rects), then About and the community link unless the user turned the
  /// community button off, as the title bar's pill does.
@@ -140,21 +136,21 @@ index 4df78678..65a95e6c 100644
      // At least the side menu's width and as tall as the window, About at its foot (production's 200 pt full-height
      // rail); its rows are the side menu place's (production's 38 pt rows of 14 pt names).
      let _ = Stack::new()
-@@ -275,7 +281,7 @@ fn side_menu(ui: &mut Ui, band: f32, current: &str, has_document: bool, show_dis
+@@ -329,7 +335,7 @@ fn side_menu(ui: &mut Ui, band: f32, current: &str, has_document: bool, show_dis
                      |overrides| {
                          overrides.values.set(ControlPlace::SideMenu);
                      },
--                    |ui| page_rows(ui, current, has_document, choice),
+-                    |ui| page_rows(ui, current, has_document),
 +                    |ui| page_rows(ui, current, has_document, items, choice),
                  );
              });
          });
-@@ -302,23 +308,81 @@ fn footer_links(ui: &mut Ui, show_discord: bool, choice: &MenuChoice) {
-     }
+@@ -356,17 +362,80 @@ fn menu_button(name: &str, icon: IconId) -> Button<'static> {
+     Button::new(label(name)).icon(icon).variant(Variant::GHOST).sizing(Sizing::FillWidth).align(HAlign::Start)
  }
  
 -/// The side menu's page rows, one full-width button per page.
--fn page_rows(ui: &mut Ui, current: &str, has_document: bool, choice: &MenuChoice) {
+-fn page_rows(ui: &mut Ui, current: &str, has_document: bool) {
 -    for (id, name, icon) in PAGES {
 +/// One side-menu row: WordCraft's page, or an item a host page arranged ([`crate::embed::FileMenuItem`]).
 +struct NavItem {
@@ -210,43 +206,41 @@ index 4df78678..65a95e6c 100644
 +        section = &item.section;
          // No document open (#1129): Info, Save, Save As, Print and Export are greyed out.
 -        let on = has_document || works_without_document(id);
--        let row = Button::new(label(name))
+-        let _ = menu_button(name, crate::icons::id(icon))
 -            .id_salt(("backstage-page", id))
--            .icon(crate::icons::spec(icon))
-+        let on = (has_document || works_without_document(&item.id) || item.host) && item.disabled.is_empty();
-+        let mut row = Button::new(item.name.clone())
-+            .id_salt(("backstage-page", item.id.as_str()))
-             .variant(Variant::GHOST)
-             .sizing(Sizing::FillWidth)
-             // Icon and name at the reading start of the full-width row, as production's menu.
-             .align(HAlign::Start)
+-            .command(CommandRef::with_params("ui.backstage", json!({ "value": true, "page": id })))
 -            .selected(current == id)
 -            .enabled(on)
 -            .show(ui);
++        let on = (has_document || works_without_document(&item.id) || item.host) && item.disabled.is_empty();
++        let mut row = Button::new(item.name.clone())
++            .id_salt(("backstage-page", item.id.as_str()))
++            .variant(Variant::GHOST)
++            .sizing(Sizing::FillWidth)
++            .align(HAlign::Start)
 +            .selected(current == item.id)
 +            .enabled(on);
 +        if let Some(icon) = item.icon {
-+            row = row.icon(crate::icons::spec(icon));
++            row = row.icon(crate::icons::id(icon));
 +        }
 +        if !item.disabled.is_empty() {
 +            row = row.tooltip(item.disabled.clone());
 +        }
-+        let row = row.show(ui);
-         if clicked(&row) {
--            *choice.page.borrow_mut() = Some(id);
-+            if item.host {
++        if item.host {
++            if clicked(&row.show(ui)) {
 +                *choice.host.borrow_mut() = Some(item.id.clone());
-+            } else {
-+                *choice.page.borrow_mut() = Some(item.id.clone());
 +            }
-         }
++        } else {
++            let _ = row.command(CommandRef::with_params("ui.backstage", json!({ "value": true, "page": item.id }))).show(ui);
++        }
      }
  }
-@@ -353,6 +417,10 @@ pub(crate) fn go_to_page(app: &mut WordApp, id: &str) {
-         "close" => {
-             let _ = app.run("file.close", json!({}));
+ 
+@@ -396,6 +465,10 @@ pub(crate) fn go_to_page(app: &mut WordApp, id: &str) {
+         "saveAs" => {
+             app.ui.backstage_page = "saveAs".into();
          }
-+        // Not a page either: Share (a host page may take it, `Embed::host_share`).
++        // Not a page: Share (a host page may take it, `Embed::host_share`).
 +        "share" => {
 +            let _ = app.run("file.share", json!({}));
 +        }
@@ -254,20 +248,20 @@ index 4df78678..65a95e6c 100644
      }
  }
 diff --git a/crates/ui-egui/src/canvas.rs b/crates/ui-egui/src/canvas.rs
-index af56a8c8..335e2228 100644
+index d17dad8b..b1e5a037 100644
 --- a/crates/ui-egui/src/canvas.rs
 +++ b/crates/ui-egui/src/canvas.rs
-@@ -788,7 +788,8 @@ fn show_pages(app: &mut WordApp, ui: &mut Ui, layout: &Arc<DocLayout>, full: Rec
+@@ -942,7 +942,8 @@ fn show_pages(app: &mut WordApp, ui: &mut Ui, layout: &Arc<DocLayout>, full: Rec
      let selected = selection_page_rects(app, layout);
      let areas = mark_areas(app, layout, &selected);
-     let bodies: Vec<(f64, f64)> = layout.pages.iter().map(|p| (f64::from(p.body.y), f64::from(p.body.bottom()))).collect();
+     let bodies = app.canvas.cached_page_bodies(layout);
 -    let show_rulers = app.session.view.ruler
 +    let show_rulers = !app.embed.hide_rulers
 +        && app.session.view.ruler
          && app.session.view.mode == wordcraft_layout::ViewMode::Print
          && crate::chrome::Screen::of(&app.session.view) == crate::chrome::Screen::Normal;
      let options =
-@@ -1011,6 +1012,7 @@ fn show_pages(app: &mut WordApp, ui: &mut Ui, layout: &Arc<DocLayout>, full: Rec
+@@ -1193,6 +1194,7 @@ fn show_pages(app: &mut WordApp, ui: &mut Ui, layout: &Arc<DocLayout>, full: Rec
      // The one context-menu ask of the pass: Shift+F10 or `ui.contextMenu` (below the caret), a click on the equation
      // frame's options strip, then the tool host's own request by how it was asked for.
      let ask = app.canvas.context_request.take().or_else(|| strip_click.map(ContextAsk::AtPointer));
@@ -275,7 +269,7 @@ index af56a8c8..335e2228 100644
      let ask = ask.or_else(|| {
          let request = tool_response.as_ref()?.context?;
          Some(match request.source {
-@@ -1018,6 +1020,8 @@ fn show_pages(app: &mut WordApp, ui: &mut Ui, layout: &Arc<DocLayout>, full: Rec
+@@ -1200,6 +1202,8 @@ fn show_pages(app: &mut WordApp, ui: &mut Ui, layout: &Arc<DocLayout>, full: Rec
              _ => ContextAsk::AtPointer(request.at),
          })
      });
@@ -285,10 +279,10 @@ index af56a8c8..335e2228 100644
  }
  
 diff --git a/crates/ui-egui/src/canvas/balloons.rs b/crates/ui-egui/src/canvas/balloons.rs
-index ad00b373..a14cced0 100644
+index 927acc5c..b76bdb8a 100644
 --- a/crates/ui-egui/src/canvas/balloons.rs
 +++ b/crates/ui-egui/src/canvas/balloons.rs
-@@ -71,7 +71,12 @@ fn apply(app: &mut WordApp, cards: &[Card], edit: CommentEdit) {
+@@ -156,7 +156,12 @@ fn apply(app: &mut WordApp, cards: &[Card], edit: CommentEdit, addressed_message
          CommentEdit::Select(threads) => {
              let Some(thread) = threads.first().copied() else { return };
              let Some(id) = app_id(thread) else { return };
@@ -303,10 +297,10 @@ index ad00b373..a14cced0 100644
                  What::Thread(t) if t.id == thread => Some(c.pos.clone()),
                  _ => None,
 diff --git a/crates/ui-egui/src/chrome/status_bar.rs b/crates/ui-egui/src/chrome/status_bar.rs
-index c685be14..6c5fa2ec 100644
+index ebe05cdb..805d4607 100644
 --- a/crates/ui-egui/src/chrome/status_bar.rs
 +++ b/crates/ui-egui/src/chrome/status_bar.rs
-@@ -224,8 +224,12 @@ fn controls(app: &mut WordApp, ui: &mut Ui, fit: usize) -> Option<egui::Rect> {
+@@ -247,8 +247,12 @@ fn controls(app: &mut WordApp, ui: &mut Ui, fit: usize) -> Option<egui::Rect> {
          };
          rects.push(focus.rect);
          // Icons only, Read Mode first and Web Layout last, each named in its tooltip, the current view on (prod
@@ -320,7 +314,7 @@ index c685be14..6c5fa2ec 100644
              let (mode, read) = (app.session.view.mode, app.session.view.read_mode);
              for (id, icon, name, on) in [
                  ("view.readMode", "readMode", tl!("Read Mode"), read),
-@@ -255,6 +259,9 @@ fn controls(app: &mut WordApp, ui: &mut Ui, fit: usize) -> Option<egui::Rect> {
+@@ -278,6 +282,9 @@ fn controls(app: &mut WordApp, ui: &mut Ui, fit: usize) -> Option<egui::Rect> {
              }
          };
          let _ = Row::new().show(ui, |ui, _| {
@@ -384,10 +378,10 @@ index 3f8c228c..a5a3b08a 100644
      #[test]
      fn switches_read_from_camel_case_and_keep_pending_events() {
 diff --git a/crates/ui-egui/src/print_page.rs b/crates/ui-egui/src/print_page.rs
-index 7e9f8338..446f60d5 100644
+index a4670926..34509a56 100644
 --- a/crates/ui-egui/src/print_page.rs
 +++ b/crates/ui-egui/src/print_page.rs
-@@ -447,9 +447,24 @@ pub fn export_formats(app: &mut WordApp, ui: &mut Ui) {
+@@ -488,9 +488,24 @@ pub fn export_formats(app: &mut WordApp, ui: &mut Ui) {
          Text::new(app.export_error.clone()).show(ui);
      }
      // Each format is a button across the column, its name at the reading start, as production's 320 pt rows.

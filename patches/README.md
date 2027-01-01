@@ -17,7 +17,9 @@ upstream as-is. When upstream accepts one, delete it here.
 Upstream 0.18 (November 2026) rebuilt its window on the Craft shell and its saving on a host
 files layer, so the series was ported rather than rebased then. Upstream's own ribbon collapse,
 Recently Used Fonts and comment navigation replaced ours; the older mini toolbar and ruler tweaks
-were dropped.
+were dropped. Upstream 0.22 (December 2026) ran each command from the interface through one
+`execute_command` and each File menu row through the `ui.backstage` command, so the host check
+and the host File menu items were moved onto those by hand in 0.3.9.
 
 The patches were made against the upstream commit in `BASE`. Every sync rebases them onto the new
 upstream with a three-way merge and refreshes them, so they only need a person when both sides

@@ -176,7 +176,9 @@ impl TouchState {
             return;
         }
         let Some(clip) = app.canvas.canvas_rect() else { return };
-        let color = wordcraft_ui_egui::theme::Tokens::get(ctx).accent;
+        let tokens =
+            if ctx.global_style().visuals.dark_mode { wordcraft_ui_egui::theme::Tokens::dark() } else { wordcraft_ui_egui::theme::Tokens::light() };
+        let color = tokens.accent;
         let painter = ctx.layer_painter(LayerId::new(Order::Foreground, egui::Id::unique("wordcraft-touch-handles"))).with_clip_rect(clip);
         let (start, end) = ordered(app);
         let layout = app.session.layout();
