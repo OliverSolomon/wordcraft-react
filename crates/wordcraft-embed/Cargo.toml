@@ -19,7 +19,7 @@ wordcraft-collab = { path = "../wordcraft-collab" }
 egui = "0.37"
 # The Craft libraries upstream's web app runs on (files, clipboard, print, the UI runtime), at
 # upstream's rev (scripts/sync-upstream.py keeps it in step).
-craft = { git = "https://github.com/storytold/craft-libs", rev = "0b8bbaf4c842da2d47de7b3fddd7170ba6115541", version = "=0.1.0", default-features = false, features = ["platform-browser", "platform-appearance", "platform-clipboard", "print", "ui", "window"] }
+craft = { git = "https://github.com/storytold/craft-libs", rev = "c09cc994ba803972cbf7ae7f0c911035a6f43ce4", version = "=0.1.0", default-features = false, features = ["platform-browser", "platform-appearance", "platform-clipboard", "print", "ui", "window"] }
 log = "0.4"
 serde_json = "1"
 

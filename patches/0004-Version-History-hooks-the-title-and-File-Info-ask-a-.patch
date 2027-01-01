@@ -10,10 +10,10 @@ Subject: [PATCH 4/6] Version History hooks: the title and File > Info ask a
  2 files changed, 21 insertions(+), 3 deletions(-)
 
 diff --git a/crates/ui-egui/src/backstage/pages.rs b/crates/ui-egui/src/backstage/pages.rs
-index 03054f81..a86d8e16 100644
+index 6ee2ee74..7999b113 100644
 --- a/crates/ui-egui/src/backstage/pages.rs
 +++ b/crates/ui-egui/src/backstage/pages.rs
-@@ -92,6 +92,9 @@ pub(super) fn info(ui: &mut Ui, app: &mut WordApp) {
+@@ -103,6 +103,9 @@ pub(super) fn info(ui: &mut Ui, app: &mut WordApp) {
          let _ = Stack::new().fill_width().gap(Gap::Section).show(ui, |ui, _| {
              let _ = Stack::new().fill_width().gap(Gap::Tight).show(ui, |ui, _| properties(ui, app, &info));
              let _ = Stack::new().fill_width().gap(Gap::Tight).show(ui, |ui, _| protect(ui, app, &info));
@@ -23,7 +23,7 @@ index 03054f81..a86d8e16 100644
          });
          let _ = Stack::new().fill_width().gap(Gap::Tight).show(ui, |ui, _| statistics(ui, &info));
      });
-@@ -172,6 +175,16 @@ fn protect(ui: &mut Ui, app: &mut WordApp, info: &serde_json::Value) {
+@@ -183,6 +186,16 @@ fn protect(ui: &mut Ui, app: &mut WordApp, info: &serde_json::Value) {
      });
  }
  
@@ -41,10 +41,10 @@ index 03054f81..a86d8e16 100644
  fn statistics(ui: &mut Ui, info: &serde_json::Value) {
      subheading(ui, "Statistics");
 diff --git a/crates/ui-egui/src/chrome/title_bar.rs b/crates/ui-egui/src/chrome/title_bar.rs
-index 63059da5..dd442167 100644
+index 771f6fd7..a3b29a30 100644
 --- a/crates/ui-egui/src/chrome/title_bar.rs
 +++ b/crates/ui-egui/src/chrome/title_bar.rs
-@@ -39,8 +39,9 @@ pub(crate) fn show(ui: &mut Ui, _cx: &mut BodyCx<'_>, app: &mut WordApp) {
+@@ -40,8 +40,9 @@ pub(crate) fn show(ui: &mut Ui, _cx: &mut BodyCx<'_>, app: &mut WordApp) {
          } else {
              tl!("Not saved")
          };
@@ -56,7 +56,7 @@ index 63059da5..dd442167 100644
      } else {
          // No document open (#1129): the app's name alone.
          Title::new("WordCraft")
-@@ -79,7 +80,11 @@ pub(crate) fn show(ui: &mut Ui, _cx: &mut BodyCx<'_>, app: &mut WordApp) {
+@@ -80,7 +81,11 @@ pub(crate) fn show(ui: &mut Ui, _cx: &mut BodyCx<'_>, app: &mut WordApp) {
      if out.title_activated
          && let Ok(mut a) = app.try_borrow_mut()
      {

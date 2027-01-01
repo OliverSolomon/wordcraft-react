@@ -12,7 +12,7 @@ Subject: [PATCH 5/6] Design: custom theme colours; Insert: first-page and
  4 files changed, 163 insertions(+), 11 deletions(-)
 
 diff --git a/crates/engine/src/cmd/design.rs b/crates/engine/src/cmd/design.rs
-index 37466153..c6dde372 100644
+index 1b8f2c10..f53e961e 100644
 --- a/crates/engine/src/cmd/design.rs
 +++ b/crates/engine/src/cmd/design.rs
 @@ -58,13 +58,9 @@ pub fn specs() -> Vec<CommandSpec> {
@@ -32,7 +32,7 @@ index 37466153..c6dde372 100644
          CommandSpec::new("design.styleSet", "Style Set", "Design › Document Formatting", style_set)
              .params(r#"{"name": "default|basic|lines|shaded|casual|centered|minimalist|title"}"#),
          CommandSpec::new("design.paragraphSpacing", "Paragraph Spacing", "Design › Document Formatting", para_spacing)
-@@ -94,6 +90,44 @@ pub fn specs() -> Vec<CommandSpec> {
+@@ -92,6 +88,44 @@ pub fn specs() -> Vec<CommandSpec> {
      ]
  }
  
@@ -75,11 +75,11 @@ index 37466153..c6dde372 100644
 +}
 +
  fn set_fonts(s: &mut Session, heading: &str, body: &str) {
-     s.doc.settings.major_font = heading.into();
-     s.doc.settings.minor_font = body.into();
-@@ -295,3 +329,25 @@ fn page_borders(s: &mut Session, v: &Value) -> CmdResult {
+     // A style on the old heading font is a heading style, unless heading and body font are the same family.
+     let old_heading = (s.doc.settings.major_font != s.doc.settings.minor_font).then(|| s.doc.settings.major_font.clone());
+@@ -429,3 +463,25 @@ mod tests {
+         assert_eq!(resolve(&s, "Subtitle"), (0.0, 0.0));
      }
-     sel_result(s)
  }
 +
 +#[cfg(test)]
@@ -104,10 +104,10 @@ index 37466153..c6dde372 100644
 +    }
 +}
 diff --git a/crates/engine/src/cmd/insert.rs b/crates/engine/src/cmd/insert.rs
-index 2d44a456..2d63cb3d 100644
+index 69f38268..4ac7fc54 100644
 --- a/crates/engine/src/cmd/insert.rs
 +++ b/crates/engine/src/cmd/insert.rs
-@@ -74,15 +74,15 @@ pub fn specs() -> Vec<CommandSpec> {
+@@ -73,15 +73,15 @@ pub fn specs() -> Vec<CommandSpec> {
          // is made by the mutating `insert.createHeader`/`insert.createFooter` (undoable, refused in
          // a protected document).
          CommandSpec::new("insert.editHeader", "Edit Header", "Insert › Header & Footer › Header", |s, v| edit_hf(s, v, true))
@@ -128,10 +128,10 @@ index 2d44a456..2d63cb3d 100644
              // Back where the caret was in the body, as Word does, not on page 1.
              let back = s.hf_return.take().filter(|_| s.in_header_footer());
 diff --git a/crates/engine/src/cmd/insert/header_footer.rs b/crates/engine/src/cmd/insert/header_footer.rs
-index 2bdbeb5c..e9754cd4 100644
+index 3bf71869..cce216ca 100644
 --- a/crates/engine/src/cmd/insert/header_footer.rs
 +++ b/crates/engine/src/cmd/insert/header_footer.rs
-@@ -30,6 +30,65 @@ pub(super) fn hf_part(s: &mut Session, header: bool) -> u32 {
+@@ -61,6 +61,65 @@ pub(super) fn hf_part(s: &mut Session, header: bool) -> u32 {
      id
  }
  
@@ -197,9 +197,9 @@ index 2bdbeb5c..e9754cd4 100644
  /// Three independently editable cells spanning the section's text width.
  fn three_column_hf(s: &Session, style: &str) -> wordcraft_doc::Blocks {
      let block = s.sel.focus.path.0.first().copied().unwrap_or(0) as usize;
-@@ -89,6 +148,17 @@ pub(super) fn header_footer(s: &mut Session, v: &Value, header: bool) -> CmdResu
- }
+@@ -121,6 +180,17 @@ pub(super) fn header_footer(s: &mut Session, v: &Value, header: bool) -> CmdResu
  
+ /// Edit the header or footer shown on `page`, or at the caret's current body position.
  pub(super) fn edit_hf(s: &mut Session, v: &Value, header: bool) -> CmdResult {
 +    // A named kind (the default, first-page or even-page header of the caret's section): go to
 +    // it, or have the mutating command make it.
@@ -215,9 +215,9 @@ index 2bdbeb5c..e9754cd4 100644
      let mut page = p::u64(v, "page").map(|page| usize::try_from(page).unwrap_or(usize::MAX));
      if page.is_none() && s.sel.focus.story == StoryRef::Body {
          // The caret's page: with Different First Page on, page 1 edits its own header (#2826).
-@@ -132,6 +202,11 @@ fn shown_hf(s: &mut Session, page: usize, header: bool) -> Result<Option<u32>, C
- }
+@@ -194,6 +264,11 @@ fn shown_hf(s: &mut Session, page: usize, header: bool) -> Result<Option<u32>, C
  
+ /// Create and edit a header or footer on `page`, or in the caret's section.
  pub(super) fn create_hf(s: &mut Session, v: &Value, header: bool) -> CmdResult {
 +    if let Some(kind) = HfKind::parse(v)? {
 +        let id = kind_part_made(s, header, kind);
@@ -228,12 +228,12 @@ index 2bdbeb5c..e9754cd4 100644
          Some(page) => {
              let page = usize::try_from(page).unwrap_or(usize::MAX);
 diff --git a/crates/engine/src/cmd/insert/tests.rs b/crates/engine/src/cmd/insert/tests.rs
-index de38fe91..a6278b4a 100644
+index bd2b0e64..adb88615 100644
 --- a/crates/engine/src/cmd/insert/tests.rs
 +++ b/crates/engine/src/cmd/insert/tests.rs
-@@ -434,3 +434,24 @@ fn shared_base64_preserves_command_payload_bytes() {
-     assert_eq!(super::objects::base64_decode("Z g\n"), Some(b"f".to_vec()));
-     assert_eq!(super::objects::base64_decode("!!!!"), None);
+@@ -999,3 +999,24 @@ fn a_heading_keeps_its_style_when_paragraphs_are_pasted_in_front_of_it() {
+     s.run("edit.paste", &json!({})).unwrap();
+     assert_eq!(bullets(&s), [true, true, true, false]);
  }
 +
 +/// A named kind reaches the caret section's first-page or even-page header and footer, making

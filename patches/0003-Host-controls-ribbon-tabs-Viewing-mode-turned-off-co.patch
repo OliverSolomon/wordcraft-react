@@ -29,10 +29,10 @@ Subject: [PATCH 3/6] Host controls: ribbon tabs, Viewing mode, turned-off
  create mode 100644 crates/ui-egui/icons/aiSparkle.svg
 
 diff --git a/ATTRIBUTION.md b/ATTRIBUTION.md
-index ba9d73ca..66b1b813 100644
+index 76c0378e..f683d1d3 100644
 --- a/ATTRIBUTION.md
 +++ b/ATTRIBUTION.md
-@@ -126,6 +126,7 @@ The UI icons are SVG files in `crates/ui-egui/icons/`, one row each below. Gener
+@@ -129,6 +129,7 @@ The UI icons are SVG files in `crates/ui-egui/icons/`, one row each below. Gener
  | `crates/ui-egui/icons/columns.svg` | WordCraft contributors | original: exported from WordCraft's own code-drawn icons (`crates/ui-egui/src/icons.rs` before the craft port), text glyphs redrawn as paths | MIT OR Apache-2.0 | UI icon |
  | `crates/ui-egui/icons/combine.svg` | WordCraft contributors | original: exported from WordCraft's own code-drawn icons (`crates/ui-egui/src/icons.rs` before the craft port), text glyphs redrawn as paths | MIT OR Apache-2.0 | UI icon |
  | `crates/ui-egui/icons/comment.svg` | WordCraft contributors | original: exported from WordCraft's own code-drawn icons (`crates/ui-egui/src/icons.rs` before the craft port), text glyphs redrawn as paths | MIT OR Apache-2.0 | UI icon |
@@ -41,10 +41,10 @@ index ba9d73ca..66b1b813 100644
  | `crates/ui-egui/icons/copy.svg` | WordCraft contributors | original: exported from WordCraft's own code-drawn icons (`crates/ui-egui/src/icons.rs` before the craft port), text glyphs redrawn as paths | MIT OR Apache-2.0 | UI icon |
  | `crates/ui-egui/icons/coverPage.svg` | WordCraft contributors | original: exported from WordCraft's own code-drawn icons (`crates/ui-egui/src/icons.rs` before the craft port), text glyphs redrawn as paths | MIT OR Apache-2.0 | UI icon |
 diff --git a/crates/engine/src/session.rs b/crates/engine/src/session.rs
-index 6345a442..c02be25a 100644
+index f30ae64e..25f003ca 100644
 --- a/crates/engine/src/session.rs
 +++ b/crates/engine/src/session.rs
-@@ -233,6 +233,10 @@ pub struct Session {
+@@ -272,6 +272,10 @@ pub struct Session {
      pub external_history: bool,
      pub history_requests: Vec<bool>,
      pub external_can: (bool, bool),
@@ -54,12 +54,12 @@ index 6345a442..c02be25a 100644
 +    pub disabled_commands: Vec<String>,
      /// Editing inside an equation: which one and the caret in it.
      pub math: Option<MathEdit>,
-     /// Equations are typed in LaTeX rather than the linear format.
+     /// The running command left the equation being edited before it ran (see [`Session::run`]),
 diff --git a/crates/engine/src/session/documents.rs b/crates/engine/src/session/documents.rs
-index 6dae8161..ca9165b9 100644
+index 76e1ed9a..698b96ea 100644
 --- a/crates/engine/src/session/documents.rs
 +++ b/crates/engine/src/session/documents.rs
-@@ -283,6 +283,8 @@ impl Session {
+@@ -300,6 +300,8 @@ impl Session {
              external_history: _,
              history_requests: _,
              external_can: _,
@@ -69,10 +69,10 @@ index 6dae8161..ca9165b9 100644
              math_normal_text: _,
              last_highlight: _,
 diff --git a/crates/engine/src/session/lifecycle.rs b/crates/engine/src/session/lifecycle.rs
-index 4b31d909..d28863fb 100644
+index 97919239..c3077d72 100644
 --- a/crates/engine/src/session/lifecycle.rs
 +++ b/crates/engine/src/session/lifecycle.rs
-@@ -169,6 +169,8 @@ impl Session {
+@@ -189,6 +189,8 @@ impl Session {
              external_history: false,
              history_requests: Vec::new(),
              external_can: (false, false),
@@ -82,10 +82,10 @@ index 4b31d909..d28863fb 100644
              windows: Default::default(),
              password,
 diff --git a/crates/engine/src/session/run.rs b/crates/engine/src/session/run.rs
-index 3f5ed3fe..ea1ee08f 100644
+index 88d580f5..5ceefa30 100644
 --- a/crates/engine/src/session/run.rs
 +++ b/crates/engine/src/session/run.rs
-@@ -116,6 +116,9 @@ impl Session {
+@@ -141,6 +141,9 @@ impl Session {
          if let Some(why) = (spec.enabled)(self) {
              return Err(CmdError::Disabled(format!("{id}: {why}")));
          }
@@ -94,12 +94,12 @@ index 3f5ed3fe..ea1ee08f 100644
 +        }
          // Restrict Editing: refused outright, or allowed as long as it only edits the exceptions.
          let guard = if spec.mutates { crate::cmd::protect::check_before(self, id, params)? } else { false };
-         // Quick Parts aren't part of the document, so a refused edit puts them back itself (the Spike).
+         let forced_tracking = spec.mutates && self.doc.settings.protection.as_deref() == Some("trackedChanges") && !self.doc.settings.track_changes;
 diff --git a/crates/engine/src/session/snapshot.rs b/crates/engine/src/session/snapshot.rs
-index ddd25b39..097ad468 100644
+index ec6bbeed..36f5d446 100644
 --- a/crates/engine/src/session/snapshot.rs
 +++ b/crates/engine/src/session/snapshot.rs
-@@ -163,6 +163,9 @@ impl Session {
+@@ -193,6 +193,9 @@ impl Session {
              external_history: _,
              history_requests: _,
              external_can: _,
@@ -108,8 +108,8 @@ index ddd25b39..097ad468 100644
 +            disabled_commands: _,
              // Equation editing mode, like `view`: not part of the document or its history.
              math: _,
-             math_latex: _,
-@@ -271,11 +274,29 @@ impl Session {
+             math_left: _,
+@@ -315,11 +318,29 @@ impl Session {
          }
      }
  
@@ -150,10 +150,10 @@ index 00000000..d3ba5f8b
 +  <path d="M15 12 C15.3 13.8 15.7 14.2 17.5 14.5 C15.7 14.8 15.3 15.2 15 17 C14.7 15.2 14.3 14.8 12.5 14.5 C14.3 14.2 14.7 13.8 15 12 Z" fill="none" stroke="currentColor" stroke-width="1.1" stroke-linejoin="round"/>
 +</svg>
 diff --git a/crates/ui-egui/src/app/command_board.rs b/crates/ui-egui/src/app/command_board.rs
-index a4ceb433..2de9d5d6 100644
+index dac66148..0f0d5d22 100644
 --- a/crates/ui-egui/src/app/command_board.rs
 +++ b/crates/ui-egui/src/app/command_board.rs
-@@ -27,6 +27,8 @@ fn gate(app: &WordApp, id: &str) -> (bool, Option<&'static str>) {
+@@ -42,6 +42,8 @@ fn gate(app: &WordApp, id: &str) -> (bool, Option<&'static str>) {
              let reason = app.session.why_disabled(id);
              (reason.is_none(), reason)
          }
@@ -163,10 +163,10 @@ index a4ceb433..2de9d5d6 100644
          None if id == "ui.linkTextBox" => (command_enabled(app, "shape.link"), None),
          None if id == "ui.crop" => (crate::crop::can_toggle(app), None),
 diff --git a/crates/ui-egui/src/app/commands.rs b/crates/ui-egui/src/app/commands.rs
-index 2c7b3363..fed1bc54 100644
+index 501f9e3a..5b04b558 100644
 --- a/crates/ui-egui/src/app/commands.rs
 +++ b/crates/ui-egui/src/app/commands.rs
-@@ -116,6 +116,12 @@ impl WordApp {
+@@ -273,6 +273,12 @@ impl WordApp {
          if let Some(error) = self.document_required_error(id) {
              return Err(error);
          }
@@ -179,7 +179,7 @@ index 2c7b3363..fed1bc54 100644
          if let Some(r) = self.ui_command(id, &params) {
              return r;
          }
-@@ -615,6 +621,28 @@ impl WordApp {
+@@ -937,6 +943,28 @@ impl WordApp {
                  json!({"pending": "contextMenu"})
              }
              "ui.paneDock" => return Some(panes::dock_command(self, p)),
@@ -209,7 +209,7 @@ index 2c7b3363..fed1bc54 100644
                  self.ui.ribbon_collapsed = !self.ui.ribbon_collapsed;
                  json!({"collapsed": self.ui.ribbon_collapsed})
 diff --git a/crates/ui-egui/src/icons.rs b/crates/ui-egui/src/icons.rs
-index f9d38127..ff476f82 100644
+index 3739072f..d4ae86c1 100644
 --- a/crates/ui-egui/src/icons.rs
 +++ b/crates/ui-egui/src/icons.rs
 @@ -75,6 +75,7 @@ static WORDCRAFT_ICONS_TABLE: &[(&str, &[u8])] = &[
@@ -221,10 +221,10 @@ index f9d38127..ff476f82 100644
      ("wordcraft.copy", include_bytes!("../icons/copy.svg")),
      ("coverPage", include_bytes!("../icons/coverPage.svg")),
 diff --git a/crates/ui-egui/src/ribbon.rs b/crates/ui-egui/src/ribbon.rs
-index a61f9c4a..b45bc4bf 100644
+index c9b373ad..1adbc376 100644
 --- a/crates/ui-egui/src/ribbon.rs
 +++ b/crates/ui-egui/src/ribbon.rs
-@@ -113,8 +113,9 @@ pub fn show(app: &mut WordApp, ui: &mut Ui) -> RibbonOutput<String> {
+@@ -120,8 +120,9 @@ pub fn show(app: &mut WordApp, ui: &mut Ui) -> RibbonOutput<String> {
      // contextual ones (the Outlining tab right after File). A contextual tab (Table, Picture
      // Format) may be stored while the selection moved away, and a tab may have been hidden.
      let user_tabs = app.session.ribbon.tabs().into_owned();
@@ -236,7 +236,7 @@ index a61f9c4a..b45bc4bf 100644
      for ct in contextual_tabs(&app.session) {
          if ct == "Outlining" {
              names.insert(1.min(names.len()), (ct.to_string(), false));
-@@ -142,25 +143,39 @@ pub fn show(app: &mut WordApp, ui: &mut Ui) -> RibbonOutput<String> {
+@@ -149,25 +150,39 @@ pub fn show(app: &mut WordApp, ui: &mut Ui) -> RibbonOutput<String> {
          .collect();
  
      let track = app.session.doc.settings.track_changes;
@@ -294,18 +294,20 @@ index a61f9c4a..b45bc4bf 100644
      let qat: Vec<String> = app.session.ribbon.qat().into_iter().map(str::to_string).collect();
      let qat_shown = app.ui.quick_access_toolbar;
 diff --git a/crates/ui-egui/src/widgets/font_box.rs b/crates/ui-egui/src/widgets/font_box.rs
-index d4c1b6c3..46c04431 100644
+index 57d4ee1b..5e71310a 100644
 --- a/crates/ui-egui/src/widgets/font_box.rs
 +++ b/crates/ui-egui/src/widgets/font_box.rs
-@@ -82,14 +82,35 @@ pub fn font_box(ui: &mut Ui, app: &mut WordApp, label: impl Into<Label>, family:
+@@ -115,16 +115,37 @@ pub fn font_box(ui: &mut Ui, app: &mut WordApp, label: impl Into<Label>, family:
      let rows = actions();
-     let catalog = Catalog::global();
+     let catalog = app.font_catalog();
      // PLAN: assumed `UiState::font_picker: FontPickerSettings`, replacing `recent_fonts` (app-hub).
--    let out = font_picker(label, Bind::bound(family), catalog, Bind::bound(&mut app.ui.font_picker), &rows, warning.as_deref()).show(ui);
+-    let mut out = font_picker(label, family, &catalog, Bind::bound(&mut app.ui.font_picker), &rows, warning.as_deref()).show(ui);
 +    // Web fonts a host page can fetch on demand, listed until they are loaded ([`crate::embed::Embed::cloud_fonts`]).
 +    let db = wordcraft_fonts::FontDb::global();
 +    let served: Vec<String> = app.embed.cloud_fonts.iter().filter(|f| !db.has_family(f)).cloned().collect();
-+    let out = font_picker(label, Bind::bound(family), catalog, Bind::bound(&mut app.ui.font_picker), &rows, warning.as_deref()).served(&served).show(ui);
++    let mut out = font_picker(label, family, &catalog, Bind::bound(&mut app.ui.font_picker), &rows, warning.as_deref()).served(&served).show(ui);
+     // The family binding may be a given value, which cannot be written; the pick carries the named face.
+     name_picked_face(&mut out, &mut String::new(), &catalog);
      if let Some(command) = out.action.and_then(action_command) {
          let _ = app.run(command, json!({}));
      }
@@ -331,6 +333,6 @@ index d4c1b6c3..46c04431 100644
 +        self.session.relayout();
 +    }
 +
-     /// The font catalog every font box lists: the process's one catalog.
+     /// The font catalog every font box lists: the process's one catalog (or an isolated test
+     /// catalog when set).
      pub(crate) fn font_catalog(&self) -> Arc<Catalog> {
-         Arc::clone(Catalog::global())

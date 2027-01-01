@@ -209,7 +209,8 @@ pub async fn mount(
                 );
                 let (intake, sender) = FileIntake::new(Wake::new(waker(&ctx)));
                 *creator_shared.intake.borrow_mut() = Some(sender);
-                let doc = if opts.sample { wordcraft_engine::sample::sample_document() } else { wordcraft_engine::blank_document(&region) };
+                // A blank document is made below, once the preferences are in (the region's paper, #838).
+                let doc = if opts.sample { wordcraft_engine::sample::sample_document() } else { wordcraft_doc::Document::new() };
                 let mut session = Session::new(doc);
                 session.system_region = region;
                 let services = Services {
@@ -228,6 +229,10 @@ pub async fn mount(
                     && let Err(e) = apply_prefs(&mut app, p)
                 {
                     log::warn!("prefs: {e}");
+                }
+                if !opts.sample {
+                    let doc = app.session.normal_document();
+                    app.session.set_document(doc);
                 }
                 // Open the initial document now (not on the first frame), so it is in place before
                 // anything else, such as joining a co-editing session, looks at the document.
@@ -458,7 +463,7 @@ impl eframe::App for Shell {
             wasm_bindgen_futures::spawn_local(async move {
                 let name = f.path().file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_else(|| "dropped".into());
                 match f.bytes_async().await {
-                    Ok(bytes) => sender.dropped(vec![DroppedFile { path: None, name, bytes: Some(Arc::from(bytes)) }]),
+                    Ok(bytes) => sender.dropped(vec![DroppedFile { path: None, name, bytes: Some(Arc::from(bytes)), handle: None }]),
                     Err(e) => log::error!("couldn't read dropped file {name}: {e}"),
                 }
             });
@@ -608,7 +613,9 @@ impl WordcraftHandle {
     #[wasm_bindgen(js_name = newDocument)]
     pub fn new_document(&self) -> Result<(), JsValue> {
         self.with_app(|app| {
-            app.session.set_document(wordcraft_doc::Document::new());
+            // On the region's paper with the Normal template's formatting, as File › New makes it (#838, #4237).
+            let doc = app.session.normal_document();
+            app.session.set_document(doc);
             app.session.path = None;
             app.session.dirty = false;
             app.session.reset_history();
