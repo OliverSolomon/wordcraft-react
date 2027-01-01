@@ -347,6 +347,16 @@ export const WordcraftEditor = forwardRef<Editor, WordcraftEditorProps>(function
           return;
         }
         instance = ed;
+        // The access level holds from the first moment: the effect below applies it only after the
+        // editor's first frames, and until then a suggester could make untracked edits.
+        const now = latest.current;
+        if (now.permission) {
+          try {
+            applyPermission(ed, now.permission, [...(now.disabledCommands ?? []), ...surfaceDisabled(now, mountContext(now))], { allowCopy: now.allowCopy, mode: now.mode });
+          } catch (e) {
+            console.warn('[wordcraft] permission', e);
+          }
+        }
         setEditor(ed);
         latest.current.onReady?.(ed);
       })
