@@ -67,8 +67,9 @@ try {
   // Keyboard typing; AutoSave then writes through onSave by itself.
   await page.mouse.click(700, 500);
   await page.keyboard.type('Typed. ');
-  await page.waitForTimeout(500);
-  assert.ok(await page.evaluate(() => window.wordcraft.getText().includes('Typed.')), 'keyboard typing reaches the editor');
+  // CI's software renderer can take a few frames to take a burst of keys.
+  const typed = await page.waitForFunction(() => window.wordcraft.getText().includes('Typed.'), null, { timeout: 5_000 }).then(() => true, () => false);
+  assert.ok(typed, 'keyboard typing reaches the editor');
   await page.waitForFunction(() => document.querySelector('[data-testid=status]')?.textContent?.includes('autosave'), null, { timeout: 20_000 });
   await page.screenshot({ path: 'smoke-2-autosaved.png' });
 
