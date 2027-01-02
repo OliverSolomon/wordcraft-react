@@ -4,6 +4,11 @@ Every published version of `@gamine/wordcraft-react`, newest first. Versions fol
 
 Features marked ✦ are Extras: additions of this package that are not part of Microsoft Word or WordCraft. [docs/DIVERGENCES.md](docs/DIVERGENCES.md) lists every way the package differs from WordCraft.
 
+## 0.3.10 (2027-01-01)
+
+- **Access levels from the first moment:** `permission` now applies as soon as the editor is ready, before `onReady`. It used to wait for a React effect, which runs only after the editor's first frames, so for a second or two a suggester could make untracked edits and a viewer could type.
+- **Tests:** the smoke test waits up to five seconds for typed keys instead of half a second, since CI's software renderer can take a few frames to take a burst of keys. That wait failed 0.3.9's CI run on `main`, though the release itself went out.
+
 ## 0.3.9 (2027-01-01)
 
 - **Upstream WordCraft** moved to `fe0abc2` (WordCraft 0.22), 4,682 commits after 0.3.8's `b322c3d` ([changes](https://github.com/storytold/wordcraft/compare/b322c3d816890559f2a7e1768f70029c27056d6a...fe0abc2444c1a852357e7601a5fd8035bdce8dd1)). Among them: many layout fixes (keep-with-next chains, tables kept with their paragraph, underlines over hanging spaces), Copy and Cut keep their formatting for other programs, Track Changes refuses untracked captions and contents, Drop Cap None turns off an inherited cap, comment balloons leave the scroll bars free, and more interface languages.
